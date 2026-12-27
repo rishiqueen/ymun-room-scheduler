@@ -152,7 +152,8 @@ try:
 
 except (InputError, ValueError, KeyError) as e:
     st.error(str(e))
-    st.stop()available = empty_days(committees)
+    st.stop()
+available = empty_days(committees)
 if not available:
     st.success("No completely empty day columns remain. Existing assignments will not be overwritten.")
     st.stop()
