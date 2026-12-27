@@ -7,40 +7,152 @@ from workbook import load_workbook, export_workbook
 st.set_page_config(page_title="YMUN Room Scheduler", page_icon="📋", layout="wide")
 st.title("YMUN Room Scheduler")
 st.write("Upload your rooming workbook, choose available rooms, and generate committee assignments.")
-uploaded = st.file_uploader("Rooming workbook (.xlsx)", type=["xlsx"], help="Use the Committee Tester and Room Tester layout. Optional Rooms sheet provides daily availability.")
-if not uploaded:
-    st.info("Upload a workbook to get started.")
+
+uploads = st.file_uploader(
+    "Upload rooming workbook(s)",
+    type=["xlsx"],
+    accept_multiple_files=True,
+    help="Upload one combined workbook or separate committee, room, and availability workbooks.",
+)
+
+if not uploads:
+    st.info("Upload one or more Excel workbooks to get started.")
     with st.expander("Required spreadsheet columns"):
-        st.markdown("**Committees:** Committee, Number of delegates, Organ, Thursday, Friday, Saturday, Sunday. Day columns can be blank or omitted.\n\n**Rooms:** Room, Capacity, Distance from Omni, Useable? (TRUE/FALSE). For daily availability, add Thursday–Sunday flags (1/0) in the room sheet or a separate Room + weekday sheet.")
+        st.markdown(
+            "**Committees:** Committee, Number of delegates, Organ, Thursday, Friday, Saturday, Sunday. "
+            "Day columns can be blank or omitted.\n\n"
+            "**Rooms:** Room, Capacity, Distance from Omni, Useable? (TRUE/FALSE). "
+            "For daily availability, provide Thursday–Sunday flags (1/0)."
+        )
     st.stop()
-data = uploaded.getvalue()
-digest = hashlib.sha256(data).hexdigest()
+
+books = []
+file_hashes = []
+
 try:
-    book = load_workbook(data)
+    for uploaded in uploads:
+        data = uploaded.getvalue()
+        books.append(load_workbook(data))
+        file_hashes.append(
+            (uploaded.name, hashlib.sha256(data).hexdigest())
+        )
 except Exception as e:
-    st.error(f"Cannot open workbook: {e}")
+    st.error(f"Cannot open {uploaded.name}: {e}")
     st.stop()
-sheets = book.sheet_names
-def default(name): return sheets.index(name) if name in sheets else 0
+
+digest = hashlib.sha256(
+    repr(file_hashes).encode()
+).hexdigest()
+
+sheet_options = [
+    (i, sheet)
+    for i, book in enumerate(books)
+    for sheet in book.sheet_names
+]
+
+
+def sheet_label(option):
+    i, sheet = option
+    return f"{i + 1}. {uploads[i].name} / {sheet}"
+
+
+def default_sheet(*names, fallback=0):
+    for name in names:
+        for j, (_, sheet) in enumerate(sheet_options):
+            if sheet.casefold() == name.casefold():
+                return j
+    return fallback
+
+
 st.subheader("Workbook setup")
-a,b = st.columns(2)
-committee_sheet = a.selectbox("Committee sheet", sheets, index=default("Committee Tester"), key=f"c-{digest}")
-room_sheet = b.selectbox("Room inventory sheet", sheets,index=default("Room Tester"),key=f"r-{digest}")
-mode = st.radio("Room availability", ["Single-day Useable? flag","Day-specific availability (Thursday–Sunday)"],horizontal=True)
+a, b = st.columns(2)
+
+committee_sheet = a.selectbox(
+    "Committee sheet",
+    sheet_options,
+    index=default_sheet(
+        "Committee Tester", "Schedule", "Committees"
+    ),
+    format_func=sheet_label,
+    key=f"c-{digest}",
+)
+
+room_fallback = next(
+    (
+        j
+        for j, option in enumerate(sheet_options)
+        if option[0] != committee_sheet[0]
+    ),
+    0,
+)
+
+room_sheet = b.selectbox(
+    "Room inventory sheet",
+    sheet_options,
+    index=default_sheet(
+        "Room Tester",
+        "Room Inventory",
+        "Rooms",
+        fallback=room_fallback,
+    ),
+    format_func=sheet_label,
+    key=f"r-{digest}",
+)
+
+mode = st.radio(
+    "Room availability",
+    [
+        "Single-day Useable? flag",
+        "Day-specific availability (Thursday–Sunday)",
+    ],
+    horizontal=True,
+)
+
 daily = None
 availability_sheet = None
+
 if mode.startswith("Day-specific"):
-    availability_sheet = st.selectbox("Sheet containing daily availability",sheets,index=default("Rooms") if "Rooms" in sheets else sheets.index(room_sheet))
+    availability_sheet = st.selectbox(
+        "Sheet containing daily availability",
+        sheet_options,
+        index=default_sheet(
+            "Rooms",
+            "Daily Availability",
+            fallback=sheet_options.index(room_sheet),
+        ),
+        format_func=sheet_label,
+        key=f"d-{digest}",
+    )
+
+
+def read_selected(option):
+    i, sheet = option
+    return pd.read_excel(books[i], sheet_name=sheet)
+
+
 try:
     if availability_sheet is not None:
-        daily = pd.read_excel(book, sheet_name=availability_sheet)
-        st.caption("Daily flags replace Useable? rather than combining with it. Check that administrative reservations are excluded before generating.")
-    committees = prepare_committees(pd.read_excel(book,sheet_name=committee_sheet))
-    rooms = pd.read_excel(book,sheet_name=room_sheet)
-    pools, warnings = room_pools(rooms,"daily" if daily is not None else "snapshot",daily)
+        daily = read_selected(availability_sheet)
+        st.caption(
+            "Daily flags replace Useable? rather than combining with it. "
+            "Check that administrative reservations are excluded before generating."
+        )
+
+    committees = prepare_committees(
+        read_selected(committee_sheet)
+    )
+
+    rooms = read_selected(room_sheet)
+
+    pools, warnings = room_pools(
+        rooms,
+        "daily" if daily is not None else "snapshot",
+        daily,
+    )
+
 except (InputError, ValueError, KeyError) as e:
-    st.error(str(e)); st.stop()
-available = empty_days(committees)
+    st.error(str(e))
+    st.stop()available = empty_days(committees)
 if not available:
     st.success("No completely empty day columns remain. Existing assignments will not be overwritten.")
     st.stop()
