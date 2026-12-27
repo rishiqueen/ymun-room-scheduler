@@ -54,10 +54,14 @@ The app processes uploads in memory, does not deliberately store them on disk or
 
 ## Rules
 
-Hard rules: no duplicate room per generated day, capacity, availability, required organ-to-building mappings (default Specialized → LC, Crisis → WLH). Dedicated groups run in mapping order and smallest delegate count first, choosing the smallest fitting room. Other committees then run in order of most-recent Omni assignment, number of prior Omni assignments, then largest delegate count. Rooms rank by distance, then capacity.
+Hard rules: 
+- No duplicate room per generated day, capacity, availability
+- Required organ-to-building mappings (default Specialized → LC, Crisis → WLH).
+- Dedicated groups run in mapping order and smallest delegate count first, choosing the smallest fitting room.
+- Other committees then run in order of most-recent Omni assignment, number of prior Omni assignments, then largest delegate count.
+- Rooms rank by distance, then capacity.
 
 Fallback sequence for other committees (defaults):
-
 1. No WTS, no LC, no previously used room.
 2. Allow repeat rooms.
 3. Allow LC but prefer no repeated room, still no WTS.
@@ -65,19 +69,7 @@ Fallback sequence for other committees (defaults):
 5. Allow WTS.
 6. If the previous day was Omni and no other option fits, allow consecutive Omni.
 
-Consecutive Omni avoidance applies to non-dedicated groups only, matching the original script. Building substrings are case-sensitive except Omni detection. Soft-rule checkboxes remove those restrictions when disabled. An unassigned result means the greedy algorithm found no room at that step, not proof of infeasibility. The engine does not backtrack or globally optimize multiple days. Previously filled days are kept as history and are not revalidated or repaired.
-
-## Tests
-
-    python -m unittest discover -s tests -v
-
-Optional private integration test (do not commit the workbook):
-
-    YMUN_TEST_WORKBOOK="/path/to/your/workbook.xlsx" python -m unittest discover -s tests -v
-
-The supplied test workbook contains 49 committees, 92 rooms, Thursday and Friday assignments, and blank Saturday and Sunday. The Python engine was tested on the single-day Saturday snapshot and the separate daily availability sheet for Saturday and Sunday. It assigned all 49 Saturday committees with either mode, and all 49 Sunday committees in daily mode with one fallback. Generated assignments passed the independent capacity, availability, uniqueness, and configured hard-rule checks; prior schedule cells were unchanged.
-
-The R runtime and Streamlit package were not available in the development environment; exact cross-runtime parity and browser/hosted interface testing remain to be done. The completed tentative schedule in the workbook has different Thursday/Friday assignments from the input tester, so it is not a valid direct equality baseline.
+Consecutive Omni avoidance applies to non-dedicated groups only, matching the original script. Building substrings are CASE-SENSTIVE except Omni detection. Soft-rule checkboxes remove those restrictions when disabled. An unassigned result means the greedy algorithm found no room at that step, not proof of infeasibility. The engine does not backtrack or globally optimize multiple days. Previously filled days are kept as history and are not revalidated or repaired.
 
 ## Source layout
 
@@ -86,4 +78,4 @@ The R runtime and Streamlit package were not available in the development enviro
 - app.py: Streamlit interface
 - tests/: unit and optional private-workbook integration tests
 
-Original scheduling logic: YMUN LIII Room Assigner V1 (R), provided by the project author. No real conference data is included in this repository.
+Created by Rishi Sultana (SM '29). No real conference data (aside from committee names and publicly available Yale room capacities) is included in this repository.
